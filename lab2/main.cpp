@@ -11,6 +11,8 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+using namespace std;
+
 namespace {
 
 class Socket {
@@ -34,8 +36,8 @@ private:
     int fd_;
 };
 
-volatile std::sig_atomic_t hangupReceived = 0;
-volatile std::sig_atomic_t stopRequested = 0;
+volatile sig_atomic_t hangupReceived = 0;
+volatile sig_atomic_t stopRequested = 0;
 
 void handleSignal(int signal) {
     if (signal == SIGHUP) {
@@ -54,7 +56,7 @@ bool configureSignals(sigset_t& waitMask) {
     }
 
     if (sigprocmask(SIG_BLOCK, &blocked, &waitMask) == -1) {
-        std::perror("sigprocmask");
+        perror("sigprocmask");
         return false;
     }
 
@@ -64,7 +66,7 @@ bool configureSignals(sigset_t& waitMask) {
     for (const int signal : watchedSignals) {
         sigdelset(&waitMask, signal);
         if (sigaction(signal, &action, nullptr) == -1) {
-            std::perror("sigaction");
+            perror("sigaction");
             return false;
         }
     }
@@ -77,16 +79,16 @@ bool acceptClient(int listener, Socket& client) {
         if (errno == EAGAIN || errno == EINTR || errno == ECONNABORTED) {
             return true;
         }
-        std::perror("accept4");
+        perror("accept4");
         return false;
     }
 
     if (client.get() != -1 || fd >= FD_SETSIZE) {
         close(fd);
-        std::puts("New connection: rejected");
+        puts("New connection: rejected");
     } else {
         client.reset(fd);
-        std::puts("New connection: accepted");
+        puts("New connection: accepted");
     }
     return true;
 }
@@ -95,17 +97,17 @@ void readClient(Socket& client) {
     char buffer[4096];
     const auto received = recv(client.get(), buffer, sizeof(buffer), 0);
     if (received > 0) {
-        std::printf("Received %zd bytes\n", received);
+        printf("Received %zd bytes\n", received);
         return;
     }
     if (received < 0) {
         if (errno == EAGAIN || errno == EINTR) {
             return;
         }
-        std::perror("recv");
+        perror("recv");
     }
     client.reset();
-    std::puts("Client disconnected");
+    puts("Client disconnected");
 }
 
 int runServer(int listener, const sigset_t& waitMask) {
@@ -119,24 +121,24 @@ int runServer(int listener, const sigset_t& waitMask) {
             FD_SET(clientFd, &readable);
         }
 
-        const int ready = pselect(std::max(listener, clientFd) + 1, &readable,
+        const int ready = pselect(max(listener, clientFd) + 1, &readable,
                                   nullptr, nullptr, nullptr, &waitMask);
         if (ready == -1 && errno != EINTR) {
-            std::perror("pselect");
+            perror("pselect");
             return EXIT_FAILURE;
         }
         if (ready > 0) {
             // Linux can report ready sockets before delivering pending signals.
             const timespec noWait{};
             if (pselect(0, nullptr, nullptr, nullptr, &noWait, &waitMask) == -1 && errno != EINTR) {
-                std::perror("pselect");
+                perror("pselect");
                 return EXIT_FAILURE;
             }
         }
 
         if (hangupReceived) {
             hangupReceived = 0;
-            std::puts("Received SIGHUP");
+            puts("Received SIGHUP");
         }
         if (stopRequested) {
             return EXIT_SUCCESS;
@@ -154,10 +156,10 @@ int runServer(int listener, const sigset_t& waitMask) {
     }
 }
 
-bool parsePort(std::string_view text, unsigned int& port) {
+bool parsePort(string_view text, unsigned int& port) {
     const auto end = text.data() + text.size();
-    const auto result = std::from_chars(text.data(), end, port);
-    return result.ec == std::errc{} && result.ptr == end && port <= 65535;
+    const auto result = from_chars(text.data(), end, port);
+    return result.ec == errc{} && result.ptr == end && port <= 65535;
 }
 
 } // namespace
@@ -165,7 +167,7 @@ bool parsePort(std::string_view text, unsigned int& port) {
 int main(int argc, char* argv[]) {
     unsigned int port = 8080;
     if (argc > 2 || (argc == 2 && !parsePort(argv[1], port))) {
-        std::fprintf(stderr, "Usage: %s [port (0-65535)]\n", argv[0]);
+        fprintf(stderr, "Usage: %s [port (0-65535)]\n", argv[0]);
         return EXIT_FAILURE;
     }
 
@@ -176,40 +178,40 @@ int main(int argc, char* argv[]) {
 
     const Socket listener(socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0));
     if (listener.get() == -1) {
-        std::perror("socket");
+        perror("socket");
         return EXIT_FAILURE;
     }
     if (listener.get() >= FD_SETSIZE) {
-        std::fputs("Listening socket descriptor exceeds the pselect limit\n", stderr);
+        fputs("Listening socket descriptor exceeds the pselect limit\n", stderr);
         return EXIT_FAILURE;
     }
 
     const int reuse = 1;
     if (setsockopt(listener.get(), SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse)) == -1) {
-        std::perror("setsockopt");
+        perror("setsockopt");
         return EXIT_FAILURE;
     }
     sockaddr_in address{};
     address.sin_family = AF_INET;
     address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     address.sin_port = htons(static_cast<in_port_t>(port));
-    if (bind(listener.get(), reinterpret_cast<const sockaddr*>(&address), sizeof(address)) == -1) {
-        std::perror("bind");
+    if (::bind(listener.get(), reinterpret_cast<const sockaddr*>(&address), sizeof(address)) == -1) {
+        perror("bind");
         return EXIT_FAILURE;
     }
     if (listen(listener.get(), SOMAXCONN) == -1) {
-        std::perror("listen");
+        perror("listen");
         return EXIT_FAILURE;
     }
 
     socklen_t addressLength = sizeof(address);
     if (getsockname(listener.get(), reinterpret_cast<sockaddr*>(&address), &addressLength) == -1) {
-        std::perror("getsockname");
+        perror("getsockname");
         return EXIT_FAILURE;
     }
-    std::setvbuf(stdout, nullptr, _IOLBF, 0);
-    std::printf("Listening on 127.0.0.1:%u (PID %ld)\n",
-                static_cast<unsigned int>(ntohs(address.sin_port)), static_cast<long>(getpid()));
+    setvbuf(stdout, nullptr, _IOLBF, 0);
+    printf("Listening on 127.0.0.1:%u (PID %ld)\n",
+           static_cast<unsigned int>(ntohs(address.sin_port)), static_cast<long>(getpid()));
 
     return runServer(listener.get(), waitMask);
 }
