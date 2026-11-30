@@ -32,7 +32,6 @@ public:
             return false;
         }
 
-        // Keep the lock through processing so the next send cannot be logged first.
         auto event = move(pending_);
         cout << "Processed event " << event->id << endl;
 
