@@ -1,2 +1,10 @@
 *.exe
 /lab2/server
+/lab3/*.ko
+/lab3/*.o
+/lab3/*.mod
+/lab3/*.mod.c
+/lab3/.*.cmd
+/lab3/.tmp_versions/
+/lab3/Module.symvers
+/lab3/modules.order
