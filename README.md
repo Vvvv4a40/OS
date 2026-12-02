@@ -29,3 +29,14 @@ cat /proc/tsulab
 sudo rmmod tsulab
 sudo dmesg | grep -F 'Tomsk State University' | tail -n 2
 ```
+
+## 4. Очередь работ ядра Linux
+
+Модуль ставит в очередь шесть работ. При выгрузке очередь дорабатывает до конца.
+
+```sh
+make -C lab4
+sudo insmod lab4/tsulab_workqueue.ko
+sudo rmmod tsulab_workqueue
+sudo dmesg | grep -F 'tsulab_workqueue:'
+```
