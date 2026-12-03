@@ -1,4 +1,5 @@
 *.exe
+/unix/lab1/hello
 /lab2/server
 /lab[34]/*.ko
 /lab[34]/*.o
